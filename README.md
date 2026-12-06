@@ -65,31 +65,44 @@ and links to it from the native config filename. The installer backs up
 existing configs and keeps the templates portable between machines.
 
 The installer sets ccache to the absolute path of the user's src directory.
-sccache includes the source and temp directories,
-Codex and Claude worktree parents, and Git worktrees present at installation.
-Claude Code creates its CLI worktrees inside each repository's
-`.claude/worktrees` directory. New or custom worktrees can use their actual
-checkout root for a build without waiting for a reinstall.
+The sccache config includes Git worktrees present at installation. A parent
+directory on its own leaves the changing checkout name in the cache key.
 
-For a PowerShell build shell
+### CMake projects in Git worktrees
 
-```powershell
-$checkout = git rev-parse --show-toplevel
-$env:SCCACHE_BASEDIRS = $checkout
-$env:CCACHE_BASEDIR = $checkout
-```
-
-For a Bash or Zsh build shell
+With CMake 3.24 or newer and sccache 0.21 or newer, add this to a configure
+command or store it as a cache variable in your user preset. The same command
+works in PowerShell, Bash and Zsh.
 
 ```sh
-checkout="$(git rev-parse --show-toplevel)"
-export SCCACHE_BASEDIRS="$checkout" CCACHE_BASEDIR="$checkout"
+cmake -S . -B build -G Ninja "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=$HOME/.dotfiles/.config/sccache/worktrees.cmake"
+cmake --build build
 ```
 
-Set this in each checkout before configuring or building. Unmatched paths stay
-absolute and are still eligible for normal caching. Cache hits also depend on
-the compiler, inputs and flags. A user-set environment value overrides the
-installed config. Windows sets sccache's Zstandard level through
+The module finds the active Git worktree and records its root and the build
+directory in the compiler launcher. New worktrees use the same cache without
+editing your config or restarting the daemon. The module respects existing
+compiler launchers and disables sccache direct mode for its own commands so
+headers are preprocessed in the current worktree. Builds that embed absolute
+paths may need the project's compiler prefix-map flags to share cache entries
+and keep debug paths portable. ascii-chat configures its own launcher.
+
+For other build tools that already invoke sccache, you can set the checkout
+root and disable direct mode for the build shell.
+
+```powershell
+$env:SCCACHE_BASEDIRS = git rev-parse --show-toplevel
+$env:SCCACHE_DIRECT = 'false'
+```
+
+```sh
+export SCCACHE_BASEDIRS="$(git rev-parse --show-toplevel)"
+export SCCACHE_DIRECT=false
+```
+
+Set this in each checkout before building. Multiple roots use semicolons on
+Windows and colons on macOS and Linux. Cache hits also depend on the compiler,
+inputs and flags. Windows sets sccache's Zstandard level through
 `SCCACHE_CACHE_ZSTD_LEVEL` because sccache reads that setting from the
 environment.
 
