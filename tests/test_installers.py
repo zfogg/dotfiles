@@ -114,7 +114,7 @@ def test_install_links_and_backups(installer_repo, home):
         ccache = home / ".config/ccache/ccache.conf"
         sccache = home / ".config/sccache/config"
 
-    assert ccache.is_symlink() and ccache.resolve().name == f"ccache-{PLATFORM}.local.conf"
+    assert ccache.is_file() and not ccache.is_symlink()
     assert sccache.is_symlink() and sccache.resolve().name == f"config-{PLATFORM}.local.toml"
     cc_text = ccache.read_text(encoding="utf-8")
     assert f'compression_level = {3 if PLATFORM == "macos" else 6}' in cc_text

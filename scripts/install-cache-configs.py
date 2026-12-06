@@ -93,17 +93,17 @@ def destinations(platform, home):
         sccache_dir = xdg / "sccache"
 
     # An existing legacy directory takes precedence on ccache releases that support it.
-    ccache_link = environment_path("CCACHE_CONFIGPATH", ccache_dir / "ccache.conf")
+    ccache_config = environment_path("CCACHE_CONFIGPATH", ccache_dir / "ccache.conf")
     if "CCACHE_CONFIGPATH" not in os.environ:
         if cache_dir := os.environ.get("CCACHE_DIR"):
             directory = Path(cache_dir)
             if directory.is_absolute():
-                ccache_link = directory / "ccache.conf"
+                ccache_config = directory / "ccache.conf"
         elif legacy.is_dir():
-            ccache_link = legacy / "ccache.conf"
+            ccache_config = legacy / "ccache.conf"
 
     sccache_link = environment_path("SCCACHE_CONF", sccache_dir / "config")
-    return ccache_dir, ccache_link, sccache_link
+    return ccache_dir, ccache_config, sccache_link
 
 
 def replace_text(path, content):
@@ -123,15 +123,20 @@ def replace_text(path, content):
         pending.unlink(missing_ok=True)
 
 
+def backup_config(path):
+    if os.path.lexists(path):
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        backup = path.with_name(f"{path.name}.backup.{stamp}")
+        path.rename(backup)
+        return backup
+    return None
+
+
 def ensure_link(link, target):
     if link.resolve() == target.resolve():
         return
     link.parent.mkdir(parents=True, exist_ok=True)
-    backup = None
-    if os.path.lexists(link):
-        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        backup = link.with_name(f"{link.name}.backup.{stamp}")
-        link.rename(backup)
+    backup = backup_config(link)
     try:
         link.symlink_to(target.name if target.parent == link.parent else target)
     except OSError:
@@ -140,19 +145,32 @@ def ensure_link(link, target):
         raise
 
 
+def install_ccache(repo, home, platform):
+    ccache_dir, ccache_config, _ = destinations(platform, home)
+    template = repo / ".config/ccache" / f"ccache-{platform}.conf"
+    content = template.read_text(encoding="utf-8").replace("base_dir =", f"base_dir = {home / 'src'}")
+    encoded = content.encode("utf-8")
+    for path in (ccache_dir / "ccache.conf", ccache_config):
+        if not path.is_symlink() and path.is_file() and path.read_bytes() == encoded:
+            continue
+        backup = backup_config(path)
+        try:
+            replace_text(path, content)
+        except OSError:
+            if backup is not None:
+                backup.rename(path)
+            raise
+
+
 def install(repo, home, platform):
+    install_ccache(repo, home, platform)
+
     paths = base_paths(platform, home)
-    ccache_dir, ccache_link, sccache_link = destinations(platform, home)
-    ccache = f"ccache-{platform}.conf"
+    _, _, sccache_link = destinations(platform, home)
     sccache = f"config-{platform}.toml"
-    ccache_template = (repo / ".config/ccache" / ccache).read_text(encoding="utf-8")
     sccache_template = (repo / ".config/sccache" / sccache).read_text(encoding="utf-8")
-    ccache_target = ccache_dir / ccache.replace(".conf", ".local.conf")
     sccache_target = sccache_link.with_name(sccache.replace(".toml", ".local.toml"))
-    replace_text(ccache_target, ccache_template.replace("base_dir =", f"base_dir = {home / 'src'}"))
     replace_text(sccache_target, sccache_template.replace("basedirs = []", f"basedirs = {json.dumps(paths)}"))
-    ensure_link(ccache_dir / "ccache.conf", ccache_target)
-    ensure_link(ccache_link, ccache_target)
     ensure_link(sccache_link, sccache_target)
 
 

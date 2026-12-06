@@ -59,9 +59,10 @@ entries are skipped.
 
 The installer selects the Windows, macOS or Linux templates under
 [.config/ccache](.config/ccache) and [.config/sccache](.config/sccache).
-It expands worktree paths into an ignored local file and gives each tool a
-symlink at its native config filename. Existing config files are backed up.
-The platform templates remain portable between users and machines.
+It writes the rendered template directly to the ignored native ccache.conf
+file. For sccache, it expands the worktree paths into an ignored local file
+and links to it from the native config filename. The installer backs up
+existing configs and keeps the templates portable between machines.
 
 The installer sets ccache to the absolute path of the user's src directory.
 sccache includes the source and temp directories,
