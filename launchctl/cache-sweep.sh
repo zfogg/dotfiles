@@ -109,9 +109,9 @@ tool_available() {
 # Only sweep known regenerable entries in the shared XDG cache directory.
 # That directory can also contain installed runtimes and other live data.
 sweep_old_files() {
-    local physical
+    local physical pattern=${2:-.}
     physical=$(cd -P -- "$1" && pwd -P) || return 1
-    fd -HI -t f -j 2 --one-file-system --changed-before 14days -0 . "$physical" |
+    fd -HI -t f -j 2 --one-file-system --changed-before 14days -0 "$pattern" "$physical" |
         python3 -c '
 import os
 import stat
@@ -120,8 +120,9 @@ import time
 
 cutoff = time.time() - 14 * 86400
 removed = 0
+protected = {os.path.realpath(os.fsencode(path)) for path in sys.argv[1:]}
 for path in sys.stdin.buffer.read().split(b"\x00"):
-    if not path:
+    if not path or os.path.realpath(path) in protected:
         continue
     try:
         attrs = os.lstat(path)
@@ -132,7 +133,7 @@ for path in sys.stdin.buffer.read().split(b"\x00"):
     except FileNotFoundError:
         pass
 print(f"Removed {removed} stale files")
-'
+' "${@:3}"
 }
 
 sweep_xdg() {
@@ -290,7 +291,10 @@ else
     for kind in disk dist; do
         if path=$(sccache_path "$kind"); then
             if [[ -n "$path" ]]; then
-                measure "sccache ($kind)" "$path" "$((2 * gib))" sweep_old_files "$path"
+                # sccache stores entries under hexadecimal content keys.
+                measure "sccache ($kind)" "$path" "$((2 * gib))" sweep_old_files "$path" '^[0-9a-f]{16,}$' \
+                    "${SCCACHE_CONF:-$HOME/Library/Application Support/Mozilla.sccache/config}" \
+                    "${SCCACHE_CACHED_CONF:-$HOME/Library/Application Support/Mozilla.sccache/cached-config}"
             fi
         else
             failed=1

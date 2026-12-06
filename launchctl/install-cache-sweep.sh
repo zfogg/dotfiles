@@ -21,7 +21,7 @@ trap 'if [[ -f "$pending" ]]; then /bin/unlink "$pending"; fi' EXIT
 # launchd starts without the interactive shell's development environment.
 for setting in XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME PNPM_HOME UV_CACHE_DIR \
     NPM_CONFIG_CACHE npm_config_cache CARGO_HOME RUSTUP_HOME GOENV GOPATH GOCACHE \
-    GOMODCACHE CCACHE_CONFIGPATH CCACHE_DIR CCACHE_CEILING_DIRS SCCACHE_CONF \
+    GOMODCACHE CCACHE_CONFIGPATH CCACHE_DIR CCACHE_CEILING_DIRS SCCACHE_CONF SCCACHE_CACHED_CONF \
     SCCACHE_DIR SCCACHE_DIST_CLIENT_CACHE_DIR; do
     if [[ -n "${!setting:-}" ]]; then
         /usr/bin/plutil -insert "EnvironmentVariables.$setting" -string "${!setting}" "$pending"
