@@ -63,8 +63,8 @@ It expands worktree paths into an ignored local file and gives each tool a
 symlink at its native config filename. Existing config files are backed up.
 The platform templates remain portable between users and machines.
 
-ccache gets a path list on versions that support it and uses the main source
-directory on older versions. sccache includes the source and temp directories,
+The installer sets ccache to the absolute path of the user's src directory.
+sccache includes the source and temp directories,
 Codex and Claude worktree parents, and Git worktrees present at installation.
 Claude Code creates its CLI worktrees inside each repository's
 `.claude/worktrees` directory. New or custom worktrees can use their actual

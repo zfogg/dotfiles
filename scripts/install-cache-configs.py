@@ -5,7 +5,6 @@ import datetime
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import tempfile
@@ -78,15 +77,6 @@ def base_paths(platform, home):
     return list(unique.values())
 
 
-def ccache_has_path_list():
-    binary = shutil.which("ccache")
-    if binary is None:
-        return False
-    result = subprocess.run([binary, "--version"], capture_output=True, text=True, check=False)
-    match = re.search(r"ccache version (\d+)\.(\d+)", result.stdout)
-    return bool(match and tuple(map(int, match.groups())) >= (4, 14))
-
-
 def destinations(platform, home):
     xdg = environment_path("XDG_CONFIG_HOME", home / ".config")
     legacy = home / ".ccache"
@@ -152,10 +142,6 @@ def ensure_link(link, target):
 
 def install(repo, home, platform):
     paths = base_paths(platform, home)
-    separator = ";" if platform == "windows" else ":"
-    ccache_paths = [path for path in paths if separator not in path] if ccache_has_path_list() else [
-        str(home / "src")
-    ]
     ccache_dir, ccache_link, sccache_link = destinations(platform, home)
     ccache = f"ccache-{platform}.conf"
     sccache = f"config-{platform}.toml"
@@ -163,7 +149,7 @@ def install(repo, home, platform):
     sccache_template = (repo / ".config/sccache" / sccache).read_text(encoding="utf-8")
     ccache_target = ccache_dir / ccache.replace(".conf", ".local.conf")
     sccache_target = sccache_link.with_name(sccache.replace(".toml", ".local.toml"))
-    replace_text(ccache_target, ccache_template.replace("base_dir =", f"base_dir = {separator.join(ccache_paths)}"))
+    replace_text(ccache_target, ccache_template.replace("base_dir =", f"base_dir = {home / 'src'}"))
     replace_text(sccache_target, sccache_template.replace("basedirs = []", f"basedirs = {json.dumps(paths)}"))
     ensure_link(ccache_dir / "ccache.conf", ccache_target)
     ensure_link(ccache_link, ccache_target)
