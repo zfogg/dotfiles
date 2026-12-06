@@ -1,0 +1,3 @@
+# Local search exclusions.
+.git/
+node_modules/

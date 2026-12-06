@@ -19,6 +19,14 @@ NC='\033[0m' # No Color
 # Directories
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOME_DIR="$HOME"
+SKIP_BOOTSTRAP=false
+case "${1:-}" in
+    --skip-bootstrap) SKIP_BOOTSTRAP=true; shift ;;
+esac
+if (( $# != 0 )); then
+    printf 'Usage: %s [--skip-bootstrap]\n' "$0" >&2
+    exit 2
+fi
 
 # Files/directories to skip when symlinking from root
 SKIP_FILES=(
@@ -29,6 +37,11 @@ SKIP_FILES=(
     "README.md"
     "Brewfile"
     "install.sh"
+    "install.ps1"
+    ".python-version"
+    "Makefile"
+    "pyproject.toml"
+    "uv.lock"
     ".launchd.conf"
     ".inputrc.macos"
     "vim_aware.itermkeymap"
@@ -111,6 +124,11 @@ create_symlink() {
     # If target exists (file or wrong symlink), back it up
     if [[ -e "$target" ]] || [[ -L "$target" ]]; then
         local backup="${target}.backup.$(date +%Y%m%d_%H%M%S)"
+        local suffix=0 prefix="$backup"
+        while [[ -e "$backup" || -L "$backup" ]]; do
+            suffix=$((suffix + 1))
+            backup="$prefix.$suffix"
+        done
         log_warning "Backing up existing $target to $backup"
         mv "$target" "$backup"
     fi
@@ -172,6 +190,7 @@ main() {
 
             # Skip base16 dirs (these are submodules, not config)
             [[ "$basename" == base16-* ]] && continue
+            [[ "$basename" == ccache || "$basename" == sccache ]] && continue
 
             # Symlink the directory or file
             create_symlink "$HOME_DIR/.dotfiles/.config/$basename" "$HOME_DIR/.config/$basename"
@@ -202,9 +221,14 @@ main() {
     fi
     echo
 
+    log_info "Installing compiler cache configuration"
+    "${DOTFILES_PYTHON:-python3}" "$DOTFILES_DIR/scripts/install-cache-configs.py" "$PLATFORM" "$HOME_DIR"
+
     # Step 6: Bootstrap Neovim's lazy.nvim dependencies only when absent.
     log_info "Step 6: Checking Neovim dependencies"
-    install_neovim_plugins
+    if [[ "$SKIP_BOOTSTRAP" == false ]]; then
+        install_neovim_plugins
+    fi
     echo
 
     log_success "Dotfiles installation complete!"

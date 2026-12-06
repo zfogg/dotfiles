@@ -1,0 +1,16 @@
+name: Installer tests
+on: [push, pull_request]
+
+jobs:
+  installer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: uv python install
+      - run: uv lock --check
+      - run: uv run --frozen pytest

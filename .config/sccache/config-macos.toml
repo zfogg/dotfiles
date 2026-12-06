@@ -1,0 +1,4 @@
+basedirs = []
+
+[cache.disk]
+size = 4294967296

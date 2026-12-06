@@ -6,3 +6,16 @@
 !/.cache/
 
 ./
+
+/.venv/
+/.pytest_cache/
+__pycache__/
+/tests/fixtures/homedirs/this-machine/
+/.ccache/ccache.conf
+/.config/ccache/ccache.conf
+/.config/ccache/ccache-*.local.conf
+/.config/sccache/config
+/.config/sccache/config-*.local.toml
+/.ccache/ccache.conf.backup.*
+/.config/ccache/ccache.conf.backup.*
+/.config/sccache/config.backup.*

@@ -1,9 +1,15 @@
 [CmdletBinding()]
-param()
+param(
+    [string]$HomeDirectory,
+    [switch]$SkipBootstrap
+)
 
 $ErrorActionPreference = 'Stop'
 $DotfilesDir = $PSScriptRoot
-$HomeDir = [Environment]::GetFolderPath('UserProfile')
+$IsolatedHome = -not [string]::IsNullOrEmpty($HomeDirectory)
+$HomeDir = if ($IsolatedHome) { [IO.Path]::GetFullPath($HomeDirectory) } else { [Environment]::GetFolderPath('UserProfile') }
+if ($IsolatedHome -and -not $SkipBootstrap) { throw 'Use -SkipBootstrap with -HomeDirectory.' }
+$DocumentsDir = if ($IsolatedHome) { Join-Path $HomeDir 'Documents' } else { [Environment]::GetFolderPath('MyDocuments') }
 $BinDir = Join-Path $HomeDir 'bin'
 $BackupRoot = Join-Path $HomeDir ('.dotfiles-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 
@@ -72,7 +78,7 @@ function Ensure-DirectoryLink([string]$Link, [string]$Target) {
 
     $parent = Split-Path $Link -Parent
     New-Item -ItemType Directory -Path $parent -Force | Out-Null
-    cmd.exe /d /c "mklink /D `"$Link`" `"$Target`"" | Out-Host
+    New-Item -ItemType SymbolicLink -Path $Link -Target $Target | Out-Null
     if (-not (Test-Path -LiteralPath $Link)) { throw "Failed to create directory link $Link" }
     Write-Ok "$Link -> $Target"
 }
@@ -83,7 +89,7 @@ function Ensure-FileLink([string]$Link, [string]$Target) {
         return
     }
     New-Item -ItemType Directory -Path (Split-Path $Link -Parent) -Force | Out-Null
-    cmd.exe /d /c "mklink `"$Link`" `"$Target`"" | Out-Host
+    New-Item -ItemType SymbolicLink -Path $Link -Target $Target | Out-Null
     if (-not (Test-Path -LiteralPath $Link)) { throw "Failed to create file link $Link" }
     Write-Ok "$Link -> $Target"
 }
@@ -98,7 +104,7 @@ function Ensure-ManagedFileLink([string]$Link, [string]$Target) {
         Backup-Item $Link
     }
     New-Item -ItemType Directory -Path (Split-Path $Link -Parent) -Force | Out-Null
-    cmd.exe /d /c "mklink `"$Link`" `"$Target`"" | Out-Host
+    New-Item -ItemType SymbolicLink -Path $Link -Target $Target | Out-Null
     if (-not (Test-Path -LiteralPath $Link)) { throw "Failed to create file link $Link" }
     Write-Ok "$Link -> $Target"
 }
@@ -139,30 +145,32 @@ function Ensure-NeovimPlugins {
 
 Write-Info "Installing Windows dotfiles from $DotfilesDir"
 
-Ensure-Scoop
-Ensure-Bucket 'main' $null
-Ensure-Bucket 'extras' $null
-Ensure-Bucket 'supabase' 'https://github.com/supabase/scoop-bucket.git'
+if (-not $SkipBootstrap) {
+    Ensure-Scoop
+    Ensure-Bucket 'main' $null
+    Ensure-Bucket 'extras' $null
+    Ensure-Bucket 'supabase' 'https://github.com/supabase/scoop-bucket.git'
 
-# Install/update the PowerShell 7 host only when it is absent. The installer
-# runs from either Windows PowerShell or PowerShell 7, so use pwsh.exe as the
-# presence check rather than relying on the current host.
-if (-not (Test-Command pwsh)) {
-    Ensure-App 'pwsh'
+    # Install/update the PowerShell 7 host only when it is absent. The installer
+    # runs from either Windows PowerShell or PowerShell 7, so use pwsh.exe as the
+    # presence check rather than relying on the current host.
+    if (-not (Test-Command pwsh)) {
+        Ensure-App 'pwsh'
+    }
+
+    $Packages = @(
+        '1password-cli', '7zip', '7zip19.00-helper', 'aws', 'base64', 'bat', 'binaryen', 'btop',
+        'bun', 'cacert', 'caddy', 'ccache', 'cmake', 'dark', 'delta', 'deno', 'direnv', 'doxygen',
+        'drmemory', 'dust', 'edit', 'emscripten', 'eza', 'fd', 'ffmpeg', 'fzf', 'gcc', 'gdb', 'gh',
+        'go', 'graphviz', 'gzip', 'imagemagick', 'innounp', 'jq', 'lazygit', 'llvm', 'lua', 'make',
+        'mise', 'msys2', 'neovim', 'ninja', 'nodejs', 'ntop', 'opencode', 'perl', 'pkg-config',
+        'pnpm', 'postgresql', 'python', 'redis', 'ripgrep', 'rustup', 'sccache', 'scoop-search', 'sdl2', 'slack',
+        'supabase', 'swig', 'tar', 'tealdeer', 'unxutils', 'uv', 'vcpkg', 'vcredist2022', 'vscode',
+        'wget', 'windirstat', 'xz', 'zip'
+    )
+    foreach ($package in $Packages) { Ensure-App $package }
+    Ensure-NeovimPlugins
 }
-
-$Packages = @(
-    '1password-cli', '7zip', '7zip19.00-helper', 'aws', 'base64', 'bat', 'binaryen', 'btop',
-    'bun', 'cacert', 'caddy', 'ccache', 'cmake', 'dark', 'delta', 'deno', 'direnv', 'doxygen',
-    'drmemory', 'dust', 'edit', 'emscripten', 'eza', 'fd', 'ffmpeg', 'fzf', 'gcc', 'gdb', 'gh',
-    'go', 'graphviz', 'gzip', 'imagemagick', 'innounp', 'jq', 'lazygit', 'llvm', 'lua', 'make',
-    'mise', 'msys2', 'neovim', 'ninja', 'nodejs', 'ntop', 'opencode', 'perl', 'pkg-config',
-    'pnpm', 'postgresql', 'python', 'redis', 'ripgrep', 'rustup', 'scoop-search', 'sdl2', 'slack',
-    'supabase', 'swig', 'tar', 'tealdeer', 'unxutils', 'uv', 'vcpkg', 'vcredist2022', 'vscode',
-    'wget', 'windirstat', 'xz', 'zip'
-)
-foreach ($package in $Packages) { Ensure-App $package }
-Ensure-NeovimPlugins
 
 $RepoBin = Join-Path $DotfilesDir 'bin'
 New-Item -ItemType Directory -Path $RepoBin -Force | Out-Null
@@ -183,18 +191,39 @@ if ((Test-Path -LiteralPath $BinDir) -and -not ((Get-Item -LiteralPath $BinDir -
     }
 }
 Ensure-DirectoryLink $BinDir $RepoBin
-Ensure-UserPathEntry $BinDir
-Ensure-UserPathEntry (Join-Path $HomeDir 'scoop\shims')
+
+if (-not $IsolatedHome) {
+    Ensure-UserPathEntry $BinDir
+    Ensure-UserPathEntry (Join-Path $HomeDir 'scoop\shims')
+}
 
 # Keep both PowerShell hosts on the checked-in profile. The first path is the
 # current-user profile used by PowerShell 7; the second is Windows PowerShell 5.
-$PwshProfile = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PowerShell\Microsoft.PowerShell_profile.ps1'
-$WindowsPowerShellProfile = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WindowsPowerShell\Microsoft.PowerShell_profile.ps1'
+$PwshProfile = Join-Path $DocumentsDir 'PowerShell\Microsoft.PowerShell_profile.ps1'
+$WindowsPowerShellProfile = Join-Path $DocumentsDir 'WindowsPowerShell\Microsoft.PowerShell_profile.ps1'
 Ensure-FileLink $PwshProfile (Join-Path $DotfilesDir 'Documents\PowerShell\Microsoft.PowerShell_profile.ps1')
 Ensure-FileLink $WindowsPowerShellProfile (Join-Path $DotfilesDir 'Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1')
 
 $HyperConfig = Join-Path $HomeDir 'AppData\Roaming\Hyper\.hyper.js'
 Ensure-ManagedFileLink $HyperConfig (Join-Path $DotfilesDir '.hyper.js')
+
+Ensure-DirectoryLink (Join-Path $HomeDir '.dotfiles') $DotfilesDir
+foreach ($name in '.profile', '.bashrc') {
+    Ensure-ManagedFileLink (Join-Path $HomeDir $name) (Join-Path $DotfilesDir $name)
+}
+Ensure-DirectoryLink (Join-Path $HomeDir '.config\grep') (Join-Path $DotfilesDir '.config\grep')
+
+$Python = if ($env:DOTFILES_PYTHON) { $env:DOTFILES_PYTHON } else { 'python' }
+if ($IsolatedHome) {
+    $env:LOCALAPPDATA = Join-Path $HomeDir 'AppData\Local'
+    $env:APPDATA = Join-Path $HomeDir 'AppData\Roaming'
+}
+& $Python (Join-Path $DotfilesDir 'scripts\install-cache-configs.py') windows $HomeDir
+if ($LASTEXITCODE -ne 0) { throw 'Compiler cache configuration failed' }
+if (-not $IsolatedHome) {
+    [Environment]::SetEnvironmentVariable('SCCACHE_CACHE_ZSTD_LEVEL', '6', 'User')
+    $env:SCCACHE_CACHE_ZSTD_LEVEL = '6'
+}
 
 Write-Ok 'Windows dotfiles installation complete'
 if (Test-Path -LiteralPath $BackupRoot) { Write-Warn "Backups are in $BackupRoot" }
