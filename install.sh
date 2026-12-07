@@ -38,6 +38,8 @@ SKIP_FILES=(
     "Brewfile"
     "install.sh"
     "install.ps1"
+    "uninstall.sh"
+    "uninstall.ps1"
     ".python-version"
     "Makefile"
     "pyproject.toml"
@@ -223,6 +225,11 @@ main() {
 
     log_info "Installing compiler cache configuration"
     "${DOTFILES_PYTHON:-python3}" "$DOTFILES_DIR/scripts/install-cache-configs.py" "$PLATFORM" "$HOME_DIR"
+
+    if [[ "$SKIP_BOOTSTRAP" == false && "$PLATFORM" != "unknown" ]]; then
+        log_info "Installing the Cargo build cache scheduler"
+        "${DOTFILES_PYTHON:-python3}" "$DOTFILES_DIR/scripts/install-cargo-build-cache.py"
+    fi
 
     # Step 6: Bootstrap Neovim's lazy.nvim dependencies only when absent.
     log_info "Step 6: Checking Neovim dependencies"

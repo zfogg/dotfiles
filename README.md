@@ -54,6 +54,20 @@ sizes before and after pruning, plus the pruner's estimate of bytes reclaimed.
 `history.log` keeps recent runs and rotates at 1 MiB. To install or update only
 this task, run `./scripts/install-cargo-build-cache.ps1` with Cargo and Rust on PATH.
 
+### Linux and macOS
+
+`./install.sh` installs the same cleanup policy when Cargo is available. Linux
+uses the `dotfiles-cargo-build-cache.timer` systemd user timer. macOS uses the
+`gg.zfo.cargo-build-cache` LaunchAgent. Both run every 15 minutes and write
+`last-run.txt` and rotating `history.log` under the user temp directory in
+`cargo-build-cache-<uid>`. The installer prints the full log path.
+
+To manage only this job, run `python3 ~/.dotfiles/scripts/install-cargo-build-cache.py`.
+
+To remove the Cargo cleanup job and its managed files, run `./uninstall.sh`
+on Linux or macOS or `./uninstall.ps1` on Windows. Both keep run logs and your
+other dotfiles. Windows also keeps `cargo-autoprune` in Cargo Home for manual use.
+
 ## Structure
 
 - **Root dotfiles**: Shell configs, tool configs, etc. are symlinked from repo root
