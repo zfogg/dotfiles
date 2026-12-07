@@ -38,9 +38,21 @@ including Neovim. It also:
 - Adds `~/bin` and Scoop's shims directory to the user PATH
 - Preserves an existing OS PowerShell profile rather than overwriting it
 - Creates the Windows PowerShell profile link only when that profile is absent
+- Installs `cargo-autoprune` when needed and starts the **Dotfiles Cargo Build Cache** scheduled task
 
 The Windows installer is safe to rerun; installed packages and existing PATH
 entries are skipped.
+
+The Cargo cleanup task runs at sign-in and every 15 minutes while signed in.
+It scans up to five directory levels under `~/src` and `~/.codex/worktrees` for
+Cargo caches, including custom target and build directories. It previews stale
+artifacts when a cache reaches 8 GiB and prunes when at least 128 MiB is
+reclaimable. A cache in use is deferred to the next pass.
+
+`%TEMP%\cargo-build-cache\last-run.txt` shows the caches found and their measured
+sizes before and after pruning, plus the pruner's estimate of bytes reclaimed.
+`history.log` keeps recent runs and rotates at 1 MiB. To install or update only
+this task, run `./scripts/install-cargo-build-cache.ps1` with Cargo and Rust on PATH.
 
 ## Structure
 

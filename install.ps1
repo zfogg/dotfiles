@@ -224,6 +224,9 @@ if (-not $IsolatedHome) {
     [Environment]::SetEnvironmentVariable('SCCACHE_CACHE_ZSTD_LEVEL', '6', 'User')
     $env:SCCACHE_CACHE_ZSTD_LEVEL = '6'
 }
+if (-not $SkipBootstrap) {
+    & (Join-Path $DotfilesDir 'scripts\install-cargo-build-cache.ps1')
+}
 
 Write-Ok 'Windows dotfiles installation complete'
 if (Test-Path -LiteralPath $BackupRoot) { Write-Warn "Backups are in $BackupRoot" }
