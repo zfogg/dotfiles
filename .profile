@@ -48,3 +48,7 @@ if [ -f "$HOME/.vite-plus/env" ]; then
 elif [ -f "$HOME/.config/vite-plus/env" ]; then
   . "$HOME/.config/vite-plus/env"
 fi
+
+if [[ $OSTYPE == msys* && -r "$HOME/.bashrc" ]]; then
+  . "$HOME/.bashrc"
+fi

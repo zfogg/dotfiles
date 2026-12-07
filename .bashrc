@@ -16,3 +16,12 @@ if [ -f "$HOME/.vite-plus/env" ]; then
 elif [ -f "$HOME/.config/vite-plus/env" ]; then
   . "$HOME/.config/vite-plus/env"
 fi
+
+# Prefer the user-local Corepack shim in Git Bash.
+if [[ $OSTYPE == msys* && -n ${LOCALAPPDATA:-} ]]; then
+  corepack_shims=$(cygpath -u "$LOCALAPPDATA/corepack-tools")
+  if [[ -x "$corepack_shims/pnpm" && ${PATH%%:*} != "$corepack_shims" ]]; then
+    export PATH="$corepack_shims:$corepack_shims/node_modules/.bin:$PATH"
+  fi
+  unset corepack_shims
+fi
