@@ -23,12 +23,6 @@ vim.opt.visualbell = true
 vim.opt.updatetime = 220
 vim.g.netrw_dirhistmax = 0
 
--- Ruby host for neovim
-local ruby_host = vim.fn.expand('~/.gem/bin/neovim-ruby-host')
-if vim.fn.executable(ruby_host) == 1 then
-  vim.g.ruby_host_prog = ruby_host
-end
-
 -- Session and view options
 vim.opt.sessionoptions:remove({ 'blank', 'buffers', 'localoptions', 'help' })
 vim.opt.sessionoptions:append({ 'curdir', 'globals', 'options', 'tabpages', 'folds', 'resize', 'winpos', 'winsize' })

@@ -83,78 +83,127 @@ func! z#constants#globals#ConfigPaths()
 endfunc
 
 
-func! z#constants#globals#Python()
-  "let g:powerline_pycmd = "py3"
-  if has('win32')
-    let l:py3_prog = 'python.exe'
-    let l:py3_root = $USERPROFILE.'/scoop/apps/python/current'
-  elseif has('unix')
-    let l:py3_prog = 'python3'
-    let l:py3_root = "/usr/bin"
+func! s:InstallProvider(packages, command) abort
+  echom 'Installing Neovim tooling: '.a:packages
+  let l:output = system(a:command)
+  if v:shell_error
+    echohl WarningMsg
+    echom 'Could not install '.a:packages.': '.trim(l:output)
+    echohl None
   endif
-  try
-    let g:python3_host_prog = l:py3_root.'/'.l:py3_prog
-  catch /^Vim(\a\+):E121:/
-    echoerr 'Z:NotFound python3 root|prog'
-    if !filereadable(g:python3_host_prog)
-      echoerr 'Z:NotFound python3-host-prog '.g:python3_host_prog
-      unlet g:python3_host_prog
-    endif
-  finally
-    if has('win32')
-      let g:python3_host_prog = fnamemodify(g:python3_host_prog, ':r')
-    endif
-  endtry
 endfunc
 
 
-func! z#constants#globals#Nodejs()
-  try
-    if exists('$BREW') && filereadable(expand($BREW).'/bin/neovim-node-host')
-      let l:node_host = 'neovim-node-host'
-      let l:host_path = expand($BREW).'/bin'
-    elseif exists('$NODE_VERSION_LATEST')
-      let l:node_host = 'neovim-node-host'
-      let l:host_path = expand($NODE_VERSION_LATEST).'/bin'
-    elseif has('unix')
-      let l:node_host = 'neovim-node-host'
-      let l:which_prog = systemlist('which '.l:node_host)[0]
-      if v:shell_error != 0 | echom 'Z:NotFound 1 '.l:node_host | endif
-      let l:host_path = fnamemodify(l:which_prog, ':p:h')
-    elseif has('win32')
-      " FIXME
+func! z#constants#globals#Python() abort
+  if exists('g:python3_host_prog') || get(g:, 'loaded_python3_provider', 1) == 0
+    return
+  endif
+  let l:host = exepath('pynvim-python')
+  if empty(l:host) && executable('uv')
+    let l:bin = trim(system(['uv', 'tool', 'dir', '--bin']))
+    if v:shell_error == 0
+      let l:host = l:bin.(has('win32') ? '/pynvim-python.exe' : '/pynvim-python')
+      if !executable(l:host)
+        if has('nvim-0.12') && !empty(luaeval("require('vim.provider.python').detect_by_module('neovim')"))
+          return
+        endif
+        call s:InstallProvider('pynvim', ['uv', 'tool', 'install', '--upgrade', 'pynvim>=0.6'])
+      endif
+    endif
+  endif
+  if !empty(l:host) && executable(l:host)
+    let g:python3_host_prog = l:host
+  endif
+endfunc
+
+
+func! s:NodeHost(prefix) abort
+  let l:cli = '/node_modules/neovim/bin/cli.js'
+  let l:shims = [exepath('neovim-node-host')]
+  if !empty($BREW)
+    call add(l:shims, expand($BREW).'/bin/neovim-node-host')
+  endif
+  if !empty($NODE_VERSION_LATEST)
+    call add(l:shims, expand($NODE_VERSION_LATEST).'/bin/neovim-node-host')
+  endif
+  let l:dirs = [a:prefix]
+  for l:shim in filter(l:shims, {_, path -> !empty(path)})
+    if !has('win32')
+      let l:resolved = resolve(l:shim)
+      if l:resolved =~# '\.js$' && filereadable(l:resolved)
+        return l:resolved
+      endif
+    endif
+    call add(l:dirs, fnamemodify(l:shim, ':h'))
+    call add(l:dirs, fnamemodify(l:shim, ':h:h').'/lib')
+  endfor
+  for l:dir in l:dirs
+    if filereadable(l:dir.l:cli)
+      return l:dir.l:cli
+    endif
+  endfor
+  return ''
+endfunc
+
+
+func! z#constants#globals#Nodejs() abort
+  let l:prefix = stdpath('data').'/providers/npm'
+  let l:bin = l:prefix.'/node_modules/.bin'
+  let l:tsc = l:bin.(has('win32') ? '/tsc.cmd' : '/tsc')
+  let l:needs_host = !exists('g:node_host_prog') && get(g:, 'loaded_node_provider', 1) != 0
+  let l:host = l:needs_host ? s:NodeHost(l:prefix) : ''
+  let l:packages = []
+  if l:needs_host && empty(l:host)
+    call add(l:packages, 'neovim')
+  endif
+  if !executable('tsc') && !executable(l:tsc)
+    call add(l:packages, 'typescript')
+  endif
+  if !empty(l:packages) && executable('node') && executable('npm')
+    call s:InstallProvider(join(l:packages, ', '),
+          \ ['npm', 'install', '--global=false', '--prefix', l:prefix, '--no-audit', '--no-fund'] + l:packages)
+  endif
+  if l:needs_host
+    let l:host = empty(l:host) ? s:NodeHost(l:prefix) : l:host
+    if !empty(l:host)
+      let g:node_host_prog = l:host
+    endif
+  endif
+  if !executable('tsc') && executable(l:tsc)
+    let $PATH .= (has('win32') ? ';' : ':').l:bin
+  endif
+endfunc
+
+
+func! z#constants#globals#Ruby() abort
+  if exists('g:ruby_host_prog') || get(g:, 'loaded_ruby_provider', 1) == 0
+    return
+  endif
+  let l:name = has('win32') ? 'neovim-ruby-host.bat' : 'neovim-ruby-host'
+  let l:scoop = empty($SCOOP) ? $USERPROFILE.'/scoop' : $SCOOP
+  let l:scoop_ruby = l:scoop.'/apps/ruby/current'
+  if has('win32') && !executable('ruby') && executable(l:scoop_ruby.'/bin/ruby.exe')
+    let $PATH .= ';'.l:scoop_ruby.'/bin'
+  endif
+  let l:bin = stdpath('data').'/providers/ruby/bin'
+  let l:host = l:bin.'/'.l:name
+  let l:hosts = [exepath(l:name), expand('~/.gem/bin/').l:name, l:host]
+  if has('win32')
+    call add(l:hosts, l:scoop_ruby.'/gems/bin/'.l:name)
+  endif
+  for l:existing in l:hosts
+    if !empty(l:existing) && executable(l:existing)
+      let g:ruby_host_prog = l:existing
       return
-      let g:loaded_node_provider = 0
-      let l:node_host = 'neovim-node-host.cmd'
-      let l:host_path = expand($USERPROFILE).'/scoop/persist/nodejs/bin'
     endif
-    let g:node_host_prog = l:host_path.'/'.l:node_host
-  finally
-    if exists('g:node_host_prog') && !filereadable(g:node_host_prog)
-      echom 'Z:NotFound 2 neovim-node-host '.g:node_host_prog
-      unlet g:node_host_prog
+  endfor
+  if executable('ruby')
+    call s:InstallProvider('the neovim Ruby gem',
+          \ ['ruby', '-S', 'gem', 'install', '--user-install', '--bindir', l:bin, '--no-document', 'neovim'])
+    if executable(l:host)
+      let g:ruby_host_prog = l:host
     endif
-  endtry
-endfunc
-
-
-func! z#constants#globals#Ruby()
-  try
-    if has('unix')
-      let l:ruby_host = 'neovim-ruby-host'
-      let l:which_prog = systemlist('which '.l:ruby_host)[0]
-      if v:shell_error != 0 | echom 'Z:NotFound '.l:ruby_host | endif
-      let l:host_path = fnamemodify(l:which_prog, ':p:h')
-    elseif has('win32')
-      let l:ruby_host = 'neovim-ruby-host.bat'
-      let l:host_path = expand($USERPROFILE).'/scoop/apps/ruby/current/gems/bin'
-    endif
-    let g:ruby_host_prog = l:host_path.'/'.l:ruby_host
-  finally
-    if exists('g:ruby_host_prog') && !filereadable(g:ruby_host_prog)
-      unlet g:ruby_host_prog
-    endif
-  endtry
+  endif
 endfunc
 
 
