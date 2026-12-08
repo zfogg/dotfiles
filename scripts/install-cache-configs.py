@@ -162,16 +162,39 @@ def install_ccache(repo, home, platform):
             raise
 
 
-def install(repo, home, platform):
-    install_ccache(repo, home, platform)
+def install_gocachez(repo, home, platform):
+    if platform == "windows":
+        config_home = environment_path("APPDATA", home / "AppData/Roaming")
+    elif platform == "macos":
+        config_home = home / "Library/Application Support"
+    else:
+        config_home = environment_path("XDG_CONFIG_HOME", home / ".config")
+    ensure_link(config_home / "gocachez/config.json", repo / ".config/gocachez/config.json")
 
+
+def install_sccache(repo, home, platform):
     paths = base_paths(platform, home)
     _, _, sccache_link = destinations(platform, home)
     sccache = f"config-{platform}.toml"
     sccache_template = (repo / ".config/sccache" / sccache).read_text(encoding="utf-8")
     sccache_target = sccache_link.with_name(sccache.replace(".toml", ".local.toml"))
-    replace_text(sccache_target, sccache_template.replace("basedirs = []", f"basedirs = {json.dumps(paths)}"))
+    content = sccache_template.replace("basedirs = []", f"basedirs = {json.dumps(paths)}")
+    if platform == "windows":
+        local = environment_path("LOCALAPPDATA", home / "AppData/Local")
+        cache_dir = local / "Mozilla/sccache/cache"
+    elif platform == "macos":
+        cache_dir = home / "Library/Caches/Mozilla.sccache"
+    else:
+        cache_dir = environment_path("XDG_CACHE_HOME", home / ".cache") / "sccache"
+    content = content.replace("[cache.disk]", f"[cache.disk]\ndir = {json.dumps(str(cache_dir))}")
+    replace_text(sccache_target, content)
     ensure_link(sccache_link, sccache_target)
+
+
+def install(repo, home, platform):
+    install_ccache(repo, home, platform)
+    install_gocachez(repo, home, platform)
+    install_sccache(repo, home, platform)
 
 
 if __name__ == "__main__":

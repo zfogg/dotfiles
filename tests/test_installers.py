@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import shutil
@@ -28,7 +29,7 @@ def installer_repo(tmp_path):
     for name in ("install.sh", "install.ps1", ".profile", ".bashrc", ".hyper.js", ".ignore"):
         source = ROOT / name
         shutil.copy2(source, repo / name)
-    for name in ("ccache", "sccache", "grep"):
+    for name in ("ccache", "gocachez", "sccache", "grep"):
         shutil.copytree(ROOT / ".config" / name, repo / ".config" / name, ignore=shutil.ignore_patterns(
             "*.local.conf", "*.local.toml", "ccache.conf", "config", "*.backup.*"
         ))
@@ -104,23 +105,30 @@ def test_install_links_and_backups(installer_repo, home):
     if WINDOWS:
         ccache = home / "AppData/Local/ccache/ccache.conf"
         sccache = home / "AppData/Roaming/Mozilla/sccache/config/config"
+        gocachez = home / "AppData/Roaming/gocachez/config.json"
         for name in ("PowerShell", "WindowsPowerShell"):
             relative = Path("Documents") / name / "Microsoft.PowerShell_profile.ps1"
             assert (home / relative).samefile(repo / relative)
     elif PLATFORM == "macos":
         ccache = home / "Library/Preferences/ccache/ccache.conf"
         sccache = home / "Library/Application Support/Mozilla.sccache/config"
+        gocachez = home / "Library/Application Support/gocachez/config.json"
     else:
         ccache = home / ".config/ccache/ccache.conf"
         sccache = home / ".config/sccache/config"
+        gocachez = home / ".config/gocachez/config.json"
 
     assert ccache.is_file() and not ccache.is_symlink()
     assert sccache.is_symlink() and sccache.resolve().name == f"config-{PLATFORM}.local.toml"
+    assert gocachez.is_symlink() and gocachez.samefile(repo / ".config/gocachez/config.json")
+    assert json.loads(gocachez.read_text(encoding="utf-8")) == {
+        "maxSize": "16GiB", "maxAge": "7d", "verbose": False,
+    }
     cc_text = ccache.read_text(encoding="utf-8")
     assert f'compression_level = {3 if PLATFORM == "macos" else 6}' in cc_text
     assert str(home / "src") in cc_text
     settings = tomllib.loads(sccache.read_text(encoding="utf-8"))
-    assert settings["cache"]["disk"]["size"] == {"windows": 8, "macos": 4, "linux": 10}[PLATFORM] * 2**30
+    assert settings["cache"]["disk"]["size"] == 16 * 2**30
     assert str(home / ".codex/worktrees") in settings["basedirs"]
     assert str(home / ".claude/worktrees") in settings["basedirs"]
     assert str(home.parent / "Installer Temp") in settings["basedirs"]
@@ -131,6 +139,7 @@ def test_install_links_and_backups(installer_repo, home):
         assert len(backup_candidates(home, name)) == int(name in previous)
     assert not list(ccache.parent.glob("ccache.conf.backup.*"))
     assert not list(sccache.parent.glob("config.backup.*"))
+    assert not list(gocachez.parent.glob("config.json.backup.*"))
 
 
 def test_registered_worktrees_are_added_as_exact_roots(installer_repo, tmp_path):

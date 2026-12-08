@@ -1,4 +1,4 @@
 basedirs = []
 
 [cache.disk]
-size = 8589934592
+size = 17179869184

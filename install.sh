@@ -192,7 +192,7 @@ main() {
 
             # Skip base16 dirs (these are submodules, not config)
             [[ "$basename" == base16-* ]] && continue
-            [[ "$basename" == ccache || "$basename" == sccache ]] && continue
+            [[ "$basename" == ccache || "$basename" == gocachez || "$basename" == sccache ]] && continue
 
             # Symlink the directory or file
             create_symlink "$HOME_DIR/.dotfiles/.config/$basename" "$HOME_DIR/.config/$basename"

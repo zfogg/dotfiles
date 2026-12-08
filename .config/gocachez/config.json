@@ -1,0 +1,5 @@
+{
+    "maxSize": "16GiB",
+    "maxAge": "7d",
+    "verbose": false
+}
