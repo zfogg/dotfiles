@@ -478,24 +478,20 @@ function() {
 
 # ssh-agent (systemd) {{{
 if [[ $LINUX == $TRUE ]] && command -v systemctl &>/dev/null; then
-  # Only set SSH_AUTH_SOCK if not in SSH session with agent forwarding
+  # Keep the forwarded socket when SSH supplied one.
   if [[ -n "$SSH_CONNECTION" && -S "$SSH_AUTH_SOCK" ]]; then
-    # In SSH session with forwarded agent, keep it
     :
   else
-    # No forwarded agent, use systemd socket
     if [[ "${HOST%%.*}" == (BeaglePlay|beagleplay) ]]; then
       export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/openssh_agent"
     else
       export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
-      if [[ ! -S "/run/user/1000/ssh-agent.socket" ]]; then
-        export SSH_AUTH_SOCK="/home/zfogg/.ssh/agent.sock"
-        mkdir -p "/home/zfogg/.ssh"
-        if [[ ! -S "/home/zfogg/.ssh/agent.sock" ]]; then
-          (umask 077; ssh-agent -a "/home/zfogg/.ssh/agent.sock" >/dev/null)
+      if [[ ! -S "$SSH_AUTH_SOCK" ]]; then
+        export SSH_AUTH_SOCK="$HOME/.ssh/agent.sock"
+        if [[ ! -S "$SSH_AUTH_SOCK" ]]; then
+          (umask 077; mkdir -p -- "$HOME/.ssh" && ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null)
         fi
       fi
-
     fi
   fi
 fi
