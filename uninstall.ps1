@@ -5,13 +5,14 @@ $ErrorActionPreference = 'Stop'
 $taskName = 'Dotfiles Cargo Build Cache'
 $directory = Join-Path $env:LOCALAPPDATA 'dotfiles/cargo-build-cache'
 $script = Join-Path $directory 'prune.ps1'
+$launcher = Join-Path $directory 'launch.exe'
 
 if (!(Test-Path -LiteralPath $directory) -and
     !(Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue)) {
     Write-Host "$taskName is already uninstalled."
     return
 }
-if (!$PSCmdlet.ShouldProcess($taskName, 'Remove scheduled task and deployed cleanup script')) {
+if (!$PSCmdlet.ShouldProcess($taskName, 'Remove scheduled task and deployed cleanup files')) {
     return
 }
 if ((Test-Path -LiteralPath $directory) -and
@@ -21,7 +22,10 @@ if ((Test-Path -LiteralPath $directory) -and
 
 $task = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
 if ($task) {
-    if (!($task.Actions.Arguments -like "*-File `"$script`"*")) {
+    $legacyAction = $task.Actions.Arguments -like "*-File `"$script`"*"
+    $launcherAction = $task.Actions.Execute -eq $launcher -and
+        $task.Actions.Arguments.StartsWith(('"{0}" "' -f $script), [StringComparison]::OrdinalIgnoreCase)
+    if (!$legacyAction -and !$launcherAction) {
         throw "The $taskName task points to a different script."
     }
     $deadline = (Get-Date).AddMinutes(2)
@@ -33,6 +37,7 @@ if ($task) {
     Unregister-ScheduledTask -InputObject $task -Confirm:$false
 }
 if (Test-Path -LiteralPath $script -PathType Leaf) { Remove-Item -LiteralPath $script }
+if (Test-Path -LiteralPath $launcher -PathType Leaf) { Remove-Item -LiteralPath $launcher }
 if ((Test-Path -LiteralPath $directory -PathType Container) -and
     !@(Get-ChildItem -LiteralPath $directory -Force).Count) {
     Remove-Item -LiteralPath $directory
