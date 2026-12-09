@@ -18,6 +18,7 @@ The installer will:
 - Create `~/.dotfiles` symlink pointing to the repo
 - Symlink all root-level dotfiles (`.zshrc`, `.tmux.conf`, etc.) to your home directory
 - Symlink `.config/*` subdirectories to `~/.config/`
+- Link the Unix direnv config to `~/.config/direnv/direnv.toml`
 - Back up any existing files with a timestamp
 
 ### Windows
@@ -38,6 +39,7 @@ including Neovim. It also:
 - Adds `~/bin` and Scoop's shims directory to the user PATH
 - Preserves an existing OS PowerShell profile rather than overwriting it
 - Creates the Windows PowerShell profile link only when that profile is absent
+- Links the Windows direnv config to `~/.config/direnv/direnv.toml` and sets `DIRENV_BASH` to the current user's Scoop Git Bash
 - Installs `cargo-autoprune` when needed and starts the **Dotfiles Cargo Build Cache** scheduled task
 
 The Windows installer is safe to rerun; installed packages and existing PATH
@@ -91,8 +93,15 @@ and links to it from the native config filename. The installer backs up
 existing configs and keeps the templates portable between machines.
 
 The installer sets ccache to the absolute path of the user's src directory.
-The sccache config includes Git worktrees present at installation. A parent
-directory on its own leaves the changing checkout name in the cache key.
+The sccache config includes source repositories and their registered Git worktrees.
+A scheduled user job refreshes this list every five minutes on Windows and every
+15 minutes on Linux and macOS. It does not interrupt active builds or restart the
+sccache server: a running server picks up changes when it next starts. To refresh
+the file immediately, run `python ~/.dotfiles/scripts/refresh-sccache-roots.py`.
+An explicit `SCCACHE_BASEDIRS` environment variable overrides the managed list.
+A parent directory on its own leaves the changing checkout name in the cache key.
+Path normalization does not guarantee Rust cache hits across worktrees; compiler
+version, flags, dependencies and embedded paths also matter.
 
 ### CMake projects in Git worktrees
 

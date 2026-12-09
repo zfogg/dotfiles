@@ -212,6 +212,12 @@ foreach ($name in '.profile', '.bashrc') {
     Ensure-ManagedFileLink (Join-Path $HomeDir $name) (Join-Path $DotfilesDir $name)
 }
 Ensure-DirectoryLink (Join-Path $HomeDir '.config\grep') (Join-Path $DotfilesDir '.config\grep')
+Ensure-ManagedFileLink (Join-Path $HomeDir '.config\direnv\direnv.toml') (Join-Path $DotfilesDir 'direnv\direnv.windows.toml')
+$DirenvBash = Join-Path $HomeDir 'scoop\apps\git\current\bin\bash.exe'
+$env:DIRENV_BASH = $DirenvBash
+if (-not $IsolatedHome) {
+    [Environment]::SetEnvironmentVariable('DIRENV_BASH', $DirenvBash, 'User')
+}
 
 $Python = if ($env:DOTFILES_PYTHON) { $env:DOTFILES_PYTHON } else { 'python' }
 if ($IsolatedHome) {
@@ -226,6 +232,7 @@ if (-not $IsolatedHome) {
 }
 if (-not $SkipBootstrap) {
     & (Join-Path $DotfilesDir 'scripts\install-cargo-build-cache.ps1')
+    & (Join-Path $DotfilesDir 'scripts\install-sccache-roots.ps1') -Python $Python
 }
 
 Write-Ok 'Windows dotfiles installation complete'

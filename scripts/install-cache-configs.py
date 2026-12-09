@@ -1,6 +1,7 @@
 """Install the compiler cache configurations in their native user locations."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import datetime
 import json
 import os
@@ -16,26 +17,35 @@ def environment_path(name, fallback):
 
 
 def repos_below(directory, depth):
-    if not directory.is_dir() or directory.is_symlink():
+    if not directory.is_dir() or directory.is_symlink() or getattr(directory, "is_junction", lambda: False)():
         return
     if (directory / ".git").exists():
         yield directory
-    elif depth:
-        for child in sorted(directory.iterdir()):
-            if not child.name.startswith("."):
-                yield from repos_below(child, depth - 1)
+    elif depth is None or depth:
+        try:
+            children = sorted(directory.iterdir())
+        except OSError:
+            return
+        for child in children:
+            if not child.name.startswith(".") and child.name not in {"node_modules", "target", "build", "vendor"}:
+                yield from repos_below(child, None if depth is None else depth - 1)
 
 
 def worktree_paths(repo):
     if not shutil.which("git"):
         return
     command = ["git", "-C", str(repo), "worktree", "list", "--porcelain"]
-    result = subprocess.run(command + ["-z"], capture_output=True, check=False)
+    # pythonw has no console, so Git would otherwise create a visible console
+    # for every repository when the scheduled refresh runs on Windows.
+    options = {"capture_output": True, "check": False}
+    if os.name == "nt":
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW
+    result = subprocess.run(command + ["-z"], **options)
     if result.returncode == 0:
         fields = result.stdout.split(b"\0")
     else:
         # Older Git versions support porcelain worktree listings without NUL delimiters.
-        result = subprocess.run(command, capture_output=True, check=False)
+        result = subprocess.run(command, **options)
         fields = result.stdout.splitlines()
     if result.returncode == 0:
         for field in fields:
@@ -64,10 +74,14 @@ def base_paths(platform, home):
             parents.append(Path(value))
 
     paths = list(parents)
-    for directory in sources + [codex]:
-        for repo in repos_below(directory, 3):
+    repos = [repo for directory in sources + [codex]
+             for repo in repos_below(directory, None if directory == home / "src" else 3)]
+    # Git process startup dominates the refresh; keep the number of simultaneous
+    # processes bounded while preserving the original order of the generated config.
+    with ThreadPoolExecutor(max_workers=min(16, os.cpu_count() or 1)) as pool:
+        for repo, trees in zip(repos, pool.map(lambda repo: list(worktree_paths(repo)), repos)):
             paths.extend([repo, repo / ".claude/worktrees"])
-            paths.extend(worktree_paths(repo))
+            paths.extend(trees)
 
     unique = {}
     for path in paths:

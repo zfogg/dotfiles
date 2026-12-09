@@ -46,15 +46,15 @@ def systemd_args(arguments):
                     for arg in arguments)
 
 
-def install_linux(arguments, unit_dir):
+def install_linux(arguments, unit_dir, description="Prune stale Cargo build artifacts"):
     unit_dir.mkdir(parents=True, exist_ok=True)
     (unit_dir / f"{UNIT}.service").write_text(
-        "[Unit]\nDescription=Prune stale Cargo build artifacts\n\n"
+        f"[Unit]\nDescription={description}\n\n"
         f"[Service]\nType=oneshot\nExecStart={systemd_args(arguments)}\nTimeoutStartSec=25min\n",
         encoding="utf-8",
     )
     (unit_dir / f"{UNIT}.timer").write_text(
-        "[Unit]\nDescription=Periodically prune stale Cargo build artifacts\n\n"
+        f"[Unit]\nDescription=Periodically {description.lower()}\n\n"
         "[Timer]\nOnStartupSec=30s\nOnUnitInactiveSec=15min\n\n"
         "[Install]\nWantedBy=timers.target\n", encoding="utf-8",
     )

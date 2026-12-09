@@ -192,12 +192,21 @@ main() {
 
             # Skip base16 dirs (these are submodules, not config)
             [[ "$basename" == base16-* ]] && continue
-            [[ "$basename" == ccache || "$basename" == gocachez || "$basename" == sccache ]] && continue
+            [[ "$basename" == ccache || "$basename" == gocachez || "$basename" == sccache || "$basename" == direnv ]] && continue
 
             # Symlink the directory or file
             create_symlink "$HOME_DIR/.dotfiles/.config/$basename" "$HOME_DIR/.config/$basename"
         done
     fi
+    if [[ -L "$HOME_DIR/.config/direnv" ]] && [[ "$(cd "$HOME_DIR/.config/direnv" && pwd -P)" == "$(cd "$DOTFILES_DIR/.config/direnv" && pwd -P)" ]]; then
+        rm "$HOME_DIR/.config/direnv"
+    fi
+    for direnv_item in "$DOTFILES_DIR/.config/direnv"/*; do
+        [[ -e "$direnv_item" ]] || continue
+        [[ "$(basename "$direnv_item")" == direnv.toml ]] && continue
+        create_symlink "$HOME_DIR/.dotfiles/.config/direnv/$(basename "$direnv_item")" "$HOME_DIR/.config/direnv/$(basename "$direnv_item")"
+    done
+    create_symlink "$HOME_DIR/.dotfiles/direnv/direnv.toml" "$HOME_DIR/.config/direnv/direnv.toml"
     echo
 
     # Step 4: Symlink Documents subdirectories
@@ -229,6 +238,7 @@ main() {
     if [[ "$SKIP_BOOTSTRAP" == false && "$PLATFORM" != "unknown" ]]; then
         log_info "Installing the Cargo build cache scheduler"
         "${DOTFILES_PYTHON:-python3}" "$DOTFILES_DIR/scripts/install-cargo-build-cache.py"
+        "${DOTFILES_PYTHON:-python3}" "$DOTFILES_DIR/scripts/install-sccache-roots.py"
     fi
 
     # Step 6: Bootstrap Neovim's lazy.nvim dependencies only when absent.

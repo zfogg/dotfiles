@@ -1,0 +1,4 @@
+[global]
+load_dotenv = true
+# Use the Bash found on PATH on Linux and macOS.
+warn_timeout = "10s"

@@ -1,0 +1,3 @@
+[global]
+# The Windows installer sets DIRENV_BASH to the current user's Scoop Git Bash.
+warn_timeout = "10s"

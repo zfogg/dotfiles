@@ -1,4 +1,5 @@
 import json
+import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -15,6 +16,28 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests/fixtures/homedirs"
 WINDOWS = os.name == "nt"
 PLATFORM = "windows" if WINDOWS else ("macos" if sys.platform == "darwin" else "linux")
+
+
+def test_worktree_discovery_hides_git_console(monkeypatch, tmp_path):
+    spec = importlib.util.spec_from_file_location("cache_configs", ROOT / "scripts/install-cache-configs.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    calls = []
+
+    def run(command, **options):
+        calls.append(options)
+        if len(calls) == 1:
+            return subprocess.CompletedProcess(command, 1, stdout=b"")
+        return subprocess.CompletedProcess(command, 0, stdout=os.fsencode(f"worktree {tmp_path}\n"))
+
+    monkeypatch.setattr(module.shutil, "which", lambda _: "git")
+    monkeypatch.setattr(module.subprocess, "run", run)
+    assert list(module.worktree_paths(tmp_path)) == [tmp_path]
+    assert len(calls) == 2
+    if WINDOWS:
+        assert all(call["creationflags"] & subprocess.CREATE_NO_WINDOW for call in calls)
+    else:
+        assert all("creationflags" not in call for call in calls)
 
 
 @pytest.fixture(scope="session")
@@ -34,6 +57,7 @@ def installer_repo(tmp_path):
             "*.local.conf", "*.local.toml", "ccache.conf", "config", "*.backup.*"
         ))
     shutil.copytree(ROOT / "scripts", repo / "scripts")
+    shutil.copytree(ROOT / "direnv", repo / "direnv")
     for name in ("PowerShell", "WindowsPowerShell"):
         relative = Path("Documents") / name / "Microsoft.PowerShell_profile.ps1"
         (repo / relative).parent.mkdir(parents=True)
@@ -94,6 +118,11 @@ def test_install_links_and_backups(installer_repo, home):
 
     run_installer(repo, home)
     assert (home / ".dotfiles").samefile(repo)
+    direnv_config = home / ".config/direnv/direnv.toml"
+    expected_direnv = "direnv.windows.toml" if WINDOWS else "direnv.toml"
+    assert direnv_config.is_symlink() and direnv_config.samefile(repo / "direnv" / expected_direnv)
+    if WINDOWS:
+        assert "bash_path" not in tomllib.loads(direnv_config.read_text(encoding="utf-8"))["global"]
     for name in (".profile", ".bashrc", ".config/grep/ignore"):
         assert (home / name).samefile(repo / name)
     for name, content in previous.items():
@@ -144,7 +173,7 @@ def test_install_links_and_backups(installer_repo, home):
 
 def test_registered_worktrees_are_added_as_exact_roots(installer_repo, tmp_path):
     home = tmp_path / "Other Home"
-    repository = home / "src/project"
+    repository = home / "src/one/two/three/four/project"
     repository.mkdir(parents=True)
     git_env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     subprocess.run(["git", "init", "-q", str(repository)], env=git_env, check=True)
@@ -167,3 +196,18 @@ def test_registered_worktrees_are_added_as_exact_roots(installer_repo, tmp_path)
         settings = tomllib.load(handle)
     for checkout in [repository, *linked]:
         assert str(checkout) in settings["basedirs"]
+
+    added = home / ".codex/worktrees/later/project"
+    added.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "-C", str(repository), "worktree", "add", "-qd", str(added)], env=git_env, check=True)
+    subprocess.run(["git", "-C", str(repository), "worktree", "remove", str(linked[1])], env=git_env, check=True)
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home),
+               APPDATA=str(home / "AppData/Roaming"), LOCALAPPDATA=str(home / "AppData/Local"))
+    for key in ("CODEX_HOME", "CLAUDE_CONFIG_DIR", "SCCACHE_CONF", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
+        env.pop(key, None)
+    subprocess.run([sys.executable, str(installer_repo / "scripts/refresh-sccache-roots.py"),
+                    "--platform", PLATFORM, "--home", str(home)], env=env, check=True)
+    with (home / locations[PLATFORM]).open("rb") as handle:
+        refreshed = tomllib.load(handle)
+    assert str(added) in refreshed["basedirs"]
+    assert str(linked[1]) not in refreshed["basedirs"]
