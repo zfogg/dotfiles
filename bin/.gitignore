@@ -2,3 +2,8 @@
 /aws2_completer
 /nodejs
 /magic-*
+*.[eE][xX][eE]
+*.[dD][lL][lL]
+*.so
+*.so.*
+*.dylib
