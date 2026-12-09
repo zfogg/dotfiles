@@ -1,7 +1,4 @@
-# Vite+ environment
-. "$env:APPDATA\vite-plus\env.ps1"
-
-# Prefer Scoop's Node.js and the Corepack pnpm shim after Vite+ sets PATH.
+# Prefer Scoop's Node.js and the Corepack pnpm shim.
 $corepackTools = Join-Path $env:LOCALAPPDATA 'corepack-tools'
 $nodeToolPaths = @(
     (Join-Path $HOME 'scoop\apps\nodejs\current')
