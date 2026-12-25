@@ -2,6 +2,7 @@
 /.antigen-hs
 /.keychain
 /bin/*.exe
+/bin/*.cmd
 
 !/.cache/
 
