@@ -36,6 +36,7 @@ SKIP_FILES=(
     ".gitattributes"
     "README.md"
     "Brewfile"
+    "scoop-packages.txt"
     "install.sh"
     "install.ps1"
     "uninstall.sh"

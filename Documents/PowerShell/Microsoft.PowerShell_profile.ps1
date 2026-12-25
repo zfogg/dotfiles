@@ -11,3 +11,5 @@ $env:Path = (@($nodeToolPaths) + @($env:Path -split ';' | Where-Object {
 
 # Expose the Command Prompt mklink built-in in PowerShell.
 function mklink { & $env:ComSpec /c mklink @args }
+
+Set-Alias ls eza.exe

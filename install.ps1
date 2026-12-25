@@ -109,16 +109,71 @@ function Ensure-ManagedFileLink([string]$Link, [string]$Target) {
     Write-Ok "$Link -> $Target"
 }
 
-function Ensure-UserPathEntry([string]$Entry) {
+function Ensure-UserPathOrder([string[]]$PreferredEntries) {
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $entries = @($userPath -split ';' | Where-Object { $_ })
-    if (-not ($entries | Where-Object { $_.TrimEnd('\') -ieq $Entry.TrimEnd('\') })) {
-        [Environment]::SetEnvironmentVariable('Path', (($entries + $Entry) -join ';'), 'User')
-        $env:Path = "$Entry;$env:Path"
-        Write-Ok "Added $Entry to user PATH"
-    } else {
-        Write-Ok "$Entry already on user PATH"
+    $existing = @($userPath -split ';' | Where-Object { $_ })
+
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $ordered = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($entry in $PreferredEntries) {
+        if ([string]::IsNullOrWhiteSpace($entry)) { continue }
+        $key = $entry.TrimEnd('\')
+        if ($seen.Add($key)) {
+            $ordered.Add($entry)
+        }
     }
+    foreach ($entry in $existing) {
+        $key = $entry.TrimEnd('\')
+        if ($seen.Add($key)) {
+            $ordered.Add($entry)
+        }
+    }
+
+    $newUserPath = $ordered -join ';'
+    if ($newUserPath -ne $userPath) {
+        [Environment]::SetEnvironmentVariable('Path', $newUserPath, 'User')
+        Write-Ok "Updated user PATH order ($($ordered.Count) entries)"
+    } else {
+        Write-Ok "User PATH order already up to date ($($ordered.Count) entries)"
+    }
+
+    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $env:Path = (@($machinePath, $newUserPath) | Where-Object { $_ }) -join ';'
+}
+
+function Ensure-WindowsSudo {
+    $sudoExe = Join-Path $env:SystemRoot 'System32\sudo.exe'
+    if (-not (Test-Path -LiteralPath $sudoExe -PathType Leaf)) {
+        Write-Warn "Windows sudo.exe not found at $sudoExe (requires Windows 11 24H2 or newer)"
+        return
+    }
+
+    $sudoRegPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Sudo'
+    $enabled = (Get-ItemProperty -Path $sudoRegPath -Name 'Enabled' -ErrorAction SilentlyContinue).Enabled
+    if ($enabled -eq 3) {
+        Write-Ok 'Windows sudo.exe already enabled in Inline mode'
+        return
+    }
+
+    Write-Info 'Enabling Windows sudo.exe in Inline mode'
+    $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+        [Security.Principal.WindowsBuiltInRole]::Administrator
+    )
+    if ($isAdmin) {
+        & $sudoExe config --enable normal | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'Failed to enable Windows sudo.exe in Inline mode' }
+    } else {
+        $proc = Start-Process -FilePath $sudoExe -ArgumentList 'config', '--enable', 'normal' -Verb RunAs -Wait -PassThru
+        if ($proc.ExitCode -ne 0) { throw "Failed to enable Windows sudo.exe in Inline mode (exit code $($proc.ExitCode))" }
+    }
+
+    $enabled = (Get-ItemProperty -Path $sudoRegPath -Name 'Enabled' -ErrorAction SilentlyContinue).Enabled
+    if ($enabled -ne 3) {
+        $status = (& $sudoExe config 2>&1 | Out-String).Trim()
+        throw "Windows sudo.exe is not in Inline mode after configuration: $status"
+    }
+    Write-Ok 'Windows sudo.exe enabled in Inline mode'
 }
 
 function Ensure-NeovimPlugins {
@@ -158,17 +213,17 @@ if (-not $SkipBootstrap) {
         Ensure-App 'pwsh'
     }
 
+    $ScoopPackagesFile = Join-Path $DotfilesDir 'scoop-packages.txt'
+    if (-not (Test-Path -LiteralPath $ScoopPackagesFile -PathType Leaf)) {
+        throw "Missing Scoop packages file: $ScoopPackagesFile"
+    }
     $Packages = @(
-        '1password-cli', '7zip', '7zip19.00-helper', 'aws', 'base64', 'bat', 'binaryen', 'btop',
-        'bun', 'cacert', 'caddy', 'ccache', 'cmake', 'dark', 'delta', 'deno', 'direnv', 'doxygen',
-        'drmemory', 'dust', 'edit', 'emscripten', 'eza', 'fd', 'ffmpeg', 'fzf', 'gcc', 'gdb', 'gh',
-        'go', 'graphviz', 'gzip', 'imagemagick', 'innounp', 'jq', 'lazygit', 'llvm', 'lua', 'make',
-        'mise', 'msys2', 'neovim', 'ninja', 'nodejs', 'ntop', 'opencode', 'perl', 'pkg-config',
-        'pnpm', 'postgresql', 'python', 'redis', 'ripgrep', 'rustup', 'sccache', 'scoop-search', 'sdl2', 'slack',
-        'supabase', 'swig', 'tar', 'tealdeer', 'unxutils', 'uv', 'vcpkg', 'vcredist2022', 'vscode',
-        'wget', 'windirstat', 'xz', 'zip'
+        Get-Content -LiteralPath $ScoopPackagesFile |
+            ForEach-Object { ($_ -replace '#.*$', '').Trim() } |
+            Where-Object { $_ }
     )
     foreach ($package in $Packages) { Ensure-App $package }
+    Ensure-WindowsSudo
     Ensure-NeovimPlugins
 }
 
@@ -193,8 +248,80 @@ if ((Test-Path -LiteralPath $BinDir) -and -not ((Get-Item -LiteralPath $BinDir -
 Ensure-DirectoryLink $BinDir $RepoBin
 
 if (-not $IsolatedHome) {
-    Ensure-UserPathEntry $BinDir
-    Ensure-UserPathEntry (Join-Path $HomeDir 'scoop\shims')
+    $LocalAppDataDir = Join-Path $HomeDir 'AppData\Local'
+    $ScoopDir = Join-Path $HomeDir 'scoop'
+    $PreferredUserPath = @(
+        # Native x64 toolchains, Scoop app bins, MSYS2 UCRT64, and ~/bin ahead of Scoop 32-bit shims
+        (Join-Path $ScoopDir 'apps\pnpm\current\bin')
+        (Join-Path $ScoopDir 'apps\vscode\current\bin')
+        (Join-Path $ScoopDir 'apps\rustup\current\.cargo\bin')
+        (Join-Path $ScoopDir 'persist\uv\tools\shims')
+        (Join-Path $ScoopDir 'persist\uv\python\shims')
+        (Join-Path $ScoopDir 'apps\perl\current\perl\site\bin')
+        (Join-Path $ScoopDir 'apps\perl\current\perl\bin')
+        (Join-Path $ScoopDir 'apps\nodejs\current\bin')
+        (Join-Path $ScoopDir 'apps\nodejs\current')
+        (Join-Path $ScoopDir 'persist\bun\bin')
+        (Join-Path $ScoopDir 'apps\1password-cli\current')
+        (Join-Path $ScoopDir 'apps\imagemagick\current')
+        (Join-Path $ScoopDir 'apps\postgresql\current\bin')
+        (Join-Path $HomeDir 'go\bin')
+        (Join-Path $ScoopDir 'apps\emscripten\current')
+        (Join-Path $LocalAppDataDir 'corepack-tools')
+        (Join-Path $ScoopDir 'apps\ruby\current\bin')
+        (Join-Path $ScoopDir 'apps\ruby\current\gems\bin')
+        (Join-Path $ScoopDir 'apps\llvm\current\bin')
+        (Join-Path $ScoopDir 'persist\rustup\.cargo\bin')
+        (Join-Path $env:SystemRoot 'System32\OpenSSH')
+        (Join-Path $LocalAppDataDir 'Programs\OpenAI\Codex\bin')
+        'C:\msys64\ucrt64\bin'
+        $BinDir
+        (Join-Path $ScoopDir 'apps\pnpm\current')
+        (Join-Path $ScoopDir 'apps\python\current\Scripts')
+        (Join-Path $ScoopDir 'apps\python\current')
+        (Join-Path $LocalAppDataDir 'UniGetUI\Chocolatey\bin')
+        (Join-Path $ScoopDir 'apps\clangd\current\bin')
+        (Join-Path $ScoopDir 'apps\gcc\current\bin')
+        (Join-Path $ScoopDir 'apps\gdb\current\bin')
+        (Join-Path $ScoopDir 'apps\go\current\bin')
+        (Join-Path $ScoopDir 'apps\sccache\current')
+        (Join-Path $ScoopDir 'apps\ccache\current')
+        (Join-Path $ScoopDir 'apps\cmake\current\bin')
+        (Join-Path $ScoopDir 'apps\ninja\current')
+        (Join-Path $ScoopDir 'apps\mold\current\bin')
+        (Join-Path $ScoopDir 'apps\pkg-config\current')
+        (Join-Path $ScoopDir 'apps\vcpkg\current')
+        (Join-Path $ScoopDir 'apps\bun\current')
+        (Join-Path $ScoopDir 'apps\git\current\cmd')
+        (Join-Path $ScoopDir 'apps\neovim\current\bin')
+        (Join-Path $ScoopDir 'apps\gh\current\bin')
+        (Join-Path $ScoopDir 'apps\ripgrep\current')
+        (Join-Path $ScoopDir 'apps\fd\current')
+        (Join-Path $ScoopDir 'apps\dust\current')
+        (Join-Path $ScoopDir 'apps\bat\current')
+        (Join-Path $ScoopDir 'apps\eza\current')
+        (Join-Path $ScoopDir 'apps\fzf\current')
+        (Join-Path $ScoopDir 'apps\jq\current')
+        (Join-Path $ScoopDir 'apps\delta\current')
+        (Join-Path $ScoopDir 'apps\lazygit\current')
+        (Join-Path $ScoopDir 'apps\uv\current')
+        (Join-Path $ScoopDir 'apps\deno\current')
+        (Join-Path $ScoopDir 'apps\direnv\current')
+        (Join-Path $ScoopDir 'apps\opencode\current')
+        (Join-Path $ScoopDir 'apps\7zip\current')
+        (Join-Path $ScoopDir 'apps\redis\current')
+        (Join-Path $ScoopDir 'apps\aws\current')
+        (Join-Path $ScoopDir 'apps\caddy\current')
+        (Join-Path $ScoopDir 'apps\wget\current')
+        (Join-Path $ScoopDir 'apps\ffmpeg\current\bin')
+        (Join-Path $ScoopDir 'apps\graphviz\current\bin')
+        (Join-Path $ScoopDir 'apps\doxygen\current')
+        (Join-Path $ScoopDir 'apps\swig\current')
+        (Join-Path $ScoopDir 'apps\supabase\current')
+        # Scoop shims fallback after native x64 app paths
+        (Join-Path $ScoopDir 'shims')
+    )
+    Ensure-UserPathOrder $PreferredUserPath
 }
 
 # Keep both PowerShell hosts on the checked-in profile. The first path is the
