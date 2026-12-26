@@ -354,8 +354,14 @@ if ($IsolatedHome) {
 & $Python (Join-Path $DotfilesDir 'scripts\install-cache-configs.py') windows $HomeDir
 if ($LASTEXITCODE -ne 0) { throw 'Compiler cache configuration failed' }
 if (-not $IsolatedHome) {
-    [Environment]::SetEnvironmentVariable('SCCACHE_CACHE_ZSTD_LEVEL', '6', 'User')
-    $env:SCCACHE_CACHE_ZSTD_LEVEL = '6'
+    $envKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    $envKey.SetValue('SCCACHE_DIR', '%UserProfile%\AppData\Local\sccache\cache', [Microsoft.Win32.RegistryValueKind]::ExpandString)
+    $envKey.Close()
+    $env:SCCACHE_DIR = [Environment]::ExpandEnvironmentVariables('%UserProfile%\AppData\Local\sccache\cache')
+    [Environment]::SetEnvironmentVariable('SCCACHE_CACHE_SIZE', '16G', 'User')
+    $env:SCCACHE_CACHE_SIZE = '16G'
+    [Environment]::SetEnvironmentVariable('SCCACHE_CACHE_ZSTD_LEVEL', '1', 'User')
+    $env:SCCACHE_CACHE_ZSTD_LEVEL = '1'
 }
 if (-not $SkipBootstrap) {
     & (Join-Path $DotfilesDir 'scripts\install-cargo-build-cache.ps1')
