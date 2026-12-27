@@ -460,3 +460,7 @@ if [[ -n "$SSH_CONNECTION" ]]; then
   TRAPWINCH() { :; }
   _p9k_reset_prompt() { :; }
 fi
+
+
+# Added by Antigravity CLI installer
+export PATH="/Users/loomen/.local/bin:$PATH"

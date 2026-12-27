@@ -25,3 +25,6 @@ if [[ $OSTYPE == msys* && -n ${LOCALAPPDATA:-} ]]; then
   fi
   unset corepack_shims
 fi
+
+# Added by Antigravity CLI installer
+export PATH="$HOME/.local/bin:$PATH"

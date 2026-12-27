@@ -52,3 +52,6 @@ fi
 if [[ $OSTYPE == msys* && -r "$HOME/.bashrc" ]]; then
   . "$HOME/.bashrc"
 fi
+
+# Added by Antigravity CLI installer
+export PATH="$HOME/.local/bin:$PATH"
