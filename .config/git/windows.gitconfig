@@ -1,0 +1,4 @@
+[core]
+    fsmonitor = true
+    fscache = true
+    untrackedCache = true

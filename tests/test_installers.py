@@ -49,10 +49,10 @@ def machine_home():
 def installer_repo(tmp_path):
     repo = tmp_path / "dotfiles"
     repo.mkdir()
-    for name in ("install.sh", "install.ps1", ".profile", ".bashrc", ".hyper.js", ".ignore"):
+    for name in ("install.sh", "install.ps1", ".profile", ".bashrc", ".gitconfig", ".hyper.js", ".ignore"):
         source = ROOT / name
         shutil.copy2(source, repo / name)
-    for name in ("ccache", "gocachez", "sccache", "grep"):
+    for name in ("ccache", "git", "gocachez", "sccache", "grep"):
         shutil.copytree(ROOT / ".config" / name, repo / ".config" / name, ignore=shutil.ignore_patterns(
             "*.local.conf", "*.local.toml", "ccache.conf", "config", "*.backup.*"
         ))
@@ -123,8 +123,13 @@ def test_install_links_and_backups(installer_repo, home):
     assert direnv_config.is_symlink() and direnv_config.samefile(repo / "direnv" / expected_direnv)
     if WINDOWS:
         assert "bash_path" not in tomllib.loads(direnv_config.read_text(encoding="utf-8"))["global"]
-    for name in (".profile", ".bashrc", ".config/grep/ignore"):
+    for name in (".profile", ".bashrc", ".gitconfig", ".config/grep/ignore", ".config/git/ignore"):
         assert (home / name).samefile(repo / name)
+    if WINDOWS:
+        git_platform = home / ".config/git/platform.gitconfig"
+        assert git_platform.is_symlink() and git_platform.samefile(repo / ".config/git/windows.gitconfig")
+    else:
+        assert not (home / ".config/git/platform.gitconfig").exists()
     for name, content in previous.items():
         backups = backup_candidates(home, name)
         assert len(backups) == 1, (name, backups)

@@ -335,10 +335,12 @@ $HyperConfig = Join-Path $HomeDir 'AppData\Roaming\Hyper\.hyper.js'
 Ensure-ManagedFileLink $HyperConfig (Join-Path $DotfilesDir '.hyper.js')
 
 Ensure-DirectoryLink (Join-Path $HomeDir '.dotfiles') $DotfilesDir
-foreach ($name in '.profile', '.bashrc') {
+foreach ($name in '.profile', '.bashrc', '.gitconfig') {
     Ensure-ManagedFileLink (Join-Path $HomeDir $name) (Join-Path $DotfilesDir $name)
 }
 Ensure-DirectoryLink (Join-Path $HomeDir '.config\grep') (Join-Path $DotfilesDir '.config\grep')
+Ensure-ManagedFileLink (Join-Path $HomeDir '.config\git\ignore') (Join-Path $DotfilesDir '.config\git\ignore')
+Ensure-ManagedFileLink (Join-Path $HomeDir '.config\git\platform.gitconfig') (Join-Path $DotfilesDir '.config\git\windows.gitconfig')
 Ensure-ManagedFileLink (Join-Path $HomeDir '.config\direnv\direnv.toml') (Join-Path $DotfilesDir 'direnv\direnv.windows.toml')
 $DirenvBash = Join-Path $HomeDir 'scoop\apps\git\current\bin\bash.exe'
 $env:DIRENV_BASH = $DirenvBash

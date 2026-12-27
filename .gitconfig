@@ -16,6 +16,8 @@
     autocrlf     = input
     excludesFile = ~/.config/git/ignore
     safecrlf     = false
+    fscache      = true
+    untrackedCache = true
 
 [log]
     decorate     = true
@@ -173,3 +175,6 @@
 	insteadOf = git@github.com:
 [credential "https://github.com"]
 	helper = !gh auth git-credential
+
+[include]
+    path = ~/.config/git/platform.gitconfig
