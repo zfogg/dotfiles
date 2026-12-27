@@ -133,6 +133,7 @@ function() { # {{{ AFTER platform-specifics
     #$HOME/.nvm/versions/node/v*.*.*/bin(nF/[-1])
     #$HOME/.rbenv/shims
     #$HOME/.gem/ruby/*.*.*/bin(nF/[-1])
+    $HOME/.local/share/gem/ruby/*.*.*/bin(NnF/[-1])
     #$HOME/.pyenv/{bin,shims}
     $GOPATH/bin
     $BREW/opt/ruby/bin

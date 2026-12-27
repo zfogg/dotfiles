@@ -302,11 +302,13 @@ export GO111MODULE='auto' # on | off | auto
 
 
 # ruby {{{
-export RUBY_CONFIGURE_OPTS="--enable-shared"
-#export RUBY_CONFIGURE_OPTS="${RUBY_CONFIGURE_OPTS}  --with-openssl-dir=${BREW}/opt/openssl@1.1"
-export RUBY_CONFIGURE_OPTS="${RUBY_CONFIGURE_OPTS}  --with-openssl-dir=${BREW}/opt/openssl"
-export RUBY_CONFIGURE_OPTS="${RUBY_CONFIGURE_OPTS} --with-readline-dir=${BREW}/opt/readline"
-export RUBY_CONFIGURE_OPTS="${RUBY_CONFIGURE_OPTS}  --with-libyaml-dir=${BREW}/opt/libyaml"
+if [[ "${OSX:-0}" == "${TRUE:-1}" ]]; then
+  export RUBY_CONFIGURE_OPTS="--enable-shared"
+  #export RUBY_CONFIGURE_OPTS="${RUBY_CONFIGURE_OPTS}  --with-openssl-dir=${BREW}/opt/openssl@1.1"
+  export RUBY_CONFIGURE_OPTS="${RUBY_CONFIGURE_OPTS}  --with-openssl-dir=${BREW}/opt/openssl"
+  export RUBY_CONFIGURE_OPTS="${RUBY_CONFIGURE_OPTS} --with-readline-dir=${BREW}/opt/readline"
+  export RUBY_CONFIGURE_OPTS="${RUBY_CONFIGURE_OPTS}  --with-libyaml-dir=${BREW}/opt/libyaml"
+fi
 # ruby }}}
 
 
@@ -584,7 +586,6 @@ export CRITERION_SHORT_FILENAME=1
 # Begin added by argcomplete
 fpath=( /usr/lib/python3.14/site-packages/argcomplete/bash_completion.d "${fpath[@]}" )
 # End added by argcomplete
-
 
 # Vite+ bin (https://viteplus.dev)
 if [ -f "$HOME/.vite-plus/env" ]; then

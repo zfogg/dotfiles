@@ -2,7 +2,9 @@
     email = me@zfo.gg
     name = Zachary Fogg
     ;signingkey = 85795255CAC2EEF8F5CE3446F4967DF3989C8111
-    signingkey = EDDAE1DA7360D7F4
+    ;signingkey = EDDAE1DA7360D7F4
+    signingkey = 897607FA43DC66F612710AF97FE90A79F2E80ED3
+    ;signingkey = ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHff83Fv185QyZs3vxprrvLO8Gm26ruzUMHOlBPdDkEV
 
 [core]
     editor       = $EDITOR
@@ -42,6 +44,7 @@
     lineNumber = true
 [gpg]
     program = gpg
+    ;format = ssh
 
 [color]
     diff        = auto
