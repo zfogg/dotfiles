@@ -17,7 +17,7 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # Directories
-DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 HOME_DIR="$HOME"
 SKIP_BOOTSTRAP=false
 case "${1:-}" in
@@ -148,7 +148,11 @@ main() {
 
     # Step 1: Create ~/.dotfiles symlink
     log_info "Step 1: Creating ~/.dotfiles symlink"
-    create_symlink "$DOTFILES_DIR" "$HOME_DIR/.dotfiles"
+    if [[ "$DOTFILES_DIR" == "$HOME_DIR/.dotfiles" ]] || [[ -d "$HOME_DIR/.dotfiles" && ! -L "$HOME_DIR/.dotfiles" && "$HOME_DIR/.dotfiles" -ef "$DOTFILES_DIR" ]]; then
+        log_success "$HOME_DIR/.dotfiles (repo directory)"
+    else
+        create_symlink "$DOTFILES_DIR" "$HOME_DIR/.dotfiles"
+    fi
     echo
 
     # Step 2: Symlink root-level dotfiles

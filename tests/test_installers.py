@@ -211,3 +211,35 @@ def test_registered_worktrees_are_added_as_exact_roots(installer_repo, tmp_path)
         refreshed = tomllib.load(handle)
     assert str(added) in refreshed["basedirs"]
     assert str(linked[1]) not in refreshed["basedirs"]
+
+
+@pytest.mark.skipif(WINDOWS, reason="install.sh is Unix-only")
+def test_install_sh_via_dotfiles_symlink(installer_repo, tmp_path):
+    home = tmp_path / "Symlink Home"
+    home.mkdir()
+    run_installer(installer_repo, home)
+
+    dotfiles_link = home / ".dotfiles"
+    assert dotfiles_link.is_symlink()
+    assert dotfiles_link.resolve() == installer_repo.resolve()
+
+    env = dict(os.environ)
+    for key in list(env):
+        if key.startswith(("XDG_", "CCACHE_", "SCCACHE_", "CLAUDE_")) or key == "CODEX_HOME":
+            del env[key]
+    temp = tmp_path / "Symlink Temp"
+    temp.mkdir()
+    env.update(
+        HOME=str(home),
+        DOTFILES_PYTHON=sys.executable,
+        TMPDIR=str(temp),
+    )
+    subprocess.run(
+        ["bash", str(dotfiles_link / "install.sh"), "--skip-bootstrap"],
+        env=env,
+        cwd=dotfiles_link,
+        check=True,
+    )
+    assert dotfiles_link.is_symlink()
+    assert dotfiles_link.resolve() == installer_repo.resolve()
+    assert not list(home.glob(".dotfiles.backup.*"))
